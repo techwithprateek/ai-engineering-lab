@@ -1,0 +1,70 @@
+"""
+Code Interpreter Agent — Core Logic
+--------------------------------------
+This agent can answer data questions about a CSV file by:
+1. Writing Python/Pandas code
+2. Running it against the DataFrame
+3. Returning the result
+
+It uses LangChain's PythonREPLTool — a tool that executes Python code.
+The agent thinks step-by-step (ReAct pattern): Thought → Action → Observation → Answer.
+"""
+
+import pandas as pd
+from langchain_openai import ChatOpenAI
+from langchain_experimental.tools import PythonREPLTool
+from langchain.agents import initialize_agent, AgentType
+from langchain.schema import SystemMessage
+
+
+def build_agent(csv_path: str):
+    """
+    Load the CSV into a DataFrame and create an agent that can query it with Python code.
+    Returns a LangChain agent ready to answer questions.
+    """
+    # --- Step 1: Load CSV into a DataFrame ---
+    df = pd.read_csv(csv_path)
+
+    # --- Step 2: Create PythonREPLTool ---
+    # This tool runs Python code in a live Python environment.
+    # We inject `df` so the agent's code can reference it directly.
+    python_tool = PythonREPLTool()
+
+    # Make `df` available in the tool's execution scope
+    # The agent can now write: df.describe(), df["column"].mean(), etc.
+    python_tool.globals = {"df": df, "pd": pd}
+
+    # --- Step 3: Safety system message ---
+    # We tell the agent what it's allowed to do (and what NOT to do).
+    safety_note = SystemMessage(
+        content=(
+            "You are a data analyst. You have access to a DataFrame called `df`. "
+            "Only use `df` and the pandas library to answer questions. "
+            "Do NOT access the filesystem, run shell commands, or import unsafe modules. "
+            "Always print your final answer using print()."
+        )
+    )
+
+    # --- Step 4: Create the agent ---
+    # ZERO_SHOT_REACT_DESCRIPTION = the agent reasons step-by-step without prior examples
+    llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0)
+    agent = initialize_agent(
+        tools=[python_tool],
+        llm=llm,
+        agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION,
+        agent_kwargs={"system_message": safety_note},
+        verbose=True,  # prints the agent's reasoning steps to the terminal
+        handle_parsing_errors=True,
+    )
+
+    return agent
+
+
+def run_query(agent, question: str) -> str:
+    """
+    Ask the agent a question about the DataFrame.
+    Returns the agent's final answer as a string.
+    """
+    # .invoke() runs the full agent loop: think → write code → run code → answer
+    result = agent.invoke({"input": question})
+    return result["output"]
