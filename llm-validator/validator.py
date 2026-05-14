@@ -10,7 +10,6 @@ Steps:
 3. Parse the response; if it's bad, retry up to 3 times
 """
 
-import os
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 from langchain_core.output_parsers import PydanticOutputParser
@@ -72,9 +71,10 @@ def get_structured_review(user_prompt: str) -> MovieReview:
             review = parser.parse(response.content)
             return review  # Success! Return early.
 
-        except (OutputParserException, Exception) as e:
+        except OutputParserException as e:
+            # Only retry on parse failures — not on network/auth errors
             last_error = e
-            print(f"Attempt {attempt} failed: {e}")  # helpful for debugging
+            print(f"Attempt {attempt} failed to parse output: {e}")
 
     # If we reach here, all 3 attempts failed
     raise last_error

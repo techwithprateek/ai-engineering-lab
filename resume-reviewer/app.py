@@ -27,6 +27,9 @@ if uploaded_file is not None:
 
             try:
                 feedback = review_resume(tmp_path)
+            except Exception as e:
+                st.error(f"❌ Could not process the resume: {e}")
+                st.stop()  # halt this rerun — don't try to display feedback below
             finally:
                 # Always clean up the temp file, even if an error occurred
                 os.unlink(tmp_path)

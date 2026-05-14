@@ -24,9 +24,6 @@ if st.button("🎬 Get Review"):
     if not user_prompt.strip():
         st.error("Please enter a prompt first.")
     else:
-        # Track how many retries were needed
-        attempt_count = 0
-
         with st.spinner("🤖 Asking the AI..."):
             try:
                 review = get_structured_review(user_prompt)

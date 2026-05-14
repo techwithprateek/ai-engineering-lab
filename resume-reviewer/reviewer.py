@@ -7,11 +7,11 @@ This file:
 3. Returns structured feedback (score, strengths, improvements, rewrite tip)
 """
 
-import os
 import PyPDF2
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 from langchain_core.output_parsers import PydanticOutputParser
+from langchain_core.exceptions import OutputParserException
 from langchain_core.prompts import PromptTemplate
 
 
@@ -68,11 +68,18 @@ def review_resume(pdf_path: str) -> ResumeFeedback:
         ),
     )
 
-    # --- Step 4: Call the LLM ---
+    # --- Step 4: Call the LLM with retry for parse failures ---
     llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0)
-    formatted_prompt = prompt.format(resume_text=resume_text)
-    response = llm.invoke(formatted_prompt)
+    formatted_prompt = prompt.format(resume_text=resume_text[:6000])  # guard against token limit
 
-    # Parse the LLM's text response into a ResumeFeedback object
-    feedback = parser.parse(response.content)
-    return feedback
+    last_error = None
+    for attempt in range(1, 4):  # up to 3 attempts
+        try:
+            response = llm.invoke(formatted_prompt)
+            feedback = parser.parse(response.content)
+            return feedback
+        except OutputParserException as e:
+            last_error = e
+            print(f"Parse attempt {attempt} failed: {e}")
+
+    raise last_error

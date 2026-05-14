@@ -13,8 +13,9 @@ The agent thinks step-by-step (ReAct pattern): Thought → Action → Observatio
 import pandas as pd
 from langchain_openai import ChatOpenAI
 from langchain_experimental.tools import PythonREPLTool
+from langchain_experimental.utilities import PythonREPL
 from langchain.agents import initialize_agent, AgentType
-from langchain.schema import SystemMessage
+from langchain_core.messages import SystemMessage
 
 
 def build_agent(csv_path: str):
@@ -25,14 +26,11 @@ def build_agent(csv_path: str):
     # --- Step 1: Load CSV into a DataFrame ---
     df = pd.read_csv(csv_path)
 
-    # --- Step 2: Create PythonREPLTool ---
-    # This tool runs Python code in a live Python environment.
-    # We inject `df` so the agent's code can reference it directly.
-    python_tool = PythonREPLTool()
-
-    # Make `df` available in the tool's execution scope
-    # The agent can now write: df.describe(), df["column"].mean(), etc.
-    python_tool.globals = {"df": df, "pd": pd}
+    # --- Step 2: Create PythonREPLTool with df injected ---
+    # PythonREPL is the underlying executor. We pass `df` and `pd` into its
+    # `locals` dict so that any code the agent writes can reference them directly.
+    repl = PythonREPL(_locals={"df": df, "pd": pd})
+    python_tool = PythonREPLTool(python_repl=repl)
 
     # --- Step 3: Safety system message ---
     # We tell the agent what it's allowed to do (and what NOT to do).
